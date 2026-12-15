@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#241c16">
+  <title>Готовим вместе</title>
+  <link rel="icon" href="icon.png?v=6">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,650;7..72,750&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css?v=7">
+</head>
+<body>
+  <div class="snow" aria-hidden="true"></div>
+  <main class="app">
+    <header class="top">
+      <div class="mark">
+        <img class="app-icon" src="icon.png?v=6" alt="">
+        <div>
+          <h1>Готовим вместе</h1>
+          <p>Костанай · цены Солнечного</p>
+        </div>
+      </div>
+      <div class="top-tools">
+        <button type="button" class="icon-btn" data-action="theme" aria-label="Сменить тему">
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3.2A8.5 8.5 0 1 0 20.8 16 7 7 0 0 1 16 3.2z"/></svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></svg>
+        </button>
+        <button type="button" class="linkish" data-action="refresh">Обновить цены</button>
+      </div>
+    </header>
+
+    <section id="view-plan">
+      <section class="card">
+        <h2>Дни</h2>
+        <p class="sub">В какие дни на этой неделе готовим</p>
+        <div class="days" id="days"></div>
+      </section>
+
+      <section class="card">
+        <h2>Бюджет</h2>
+        <p class="sub">Потолок на один день готовки, не на всю неделю</p>
+        <div class="presets">
+          <button type="button" class="chip" data-action="preset" data-budget="4000">4 000 ₸</button>
+          <button type="button" class="chip" data-action="preset" data-budget="7000">7 000 ₸</button>
+          <button type="button" class="chip" data-action="preset" data-budget="10000">10 000 ₸</button>
+          <button type="button" class="chip" data-action="preset" data-budget="15000">15 000 ₸</button>
+        </div>
+        <label class="money">
+          <input id="budget" inputmode="numeric" autocomplete="off" aria-label="Бюджет в тенге">
+          <span>₸</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Кто ест</h2>
+        <p class="sub">Порции пересчитаются, покупки соберутся пачками</p>
+        <div class="stepper">
+          <button type="button" data-action="people" data-dir="minus" aria-label="Меньше">−</button>
+          <strong id="people-label">2</strong>
+          <button type="button" data-action="people" data-dir="plus" aria-label="Больше">+</button>
+        </div>
+        <label class="check"><input id="sale" type="checkbox" checked> Сначала товары по акции</label>
+        <label class="check"><input id="pantry" type="checkbox" checked> Масло и соль уже есть дома</label>
+        <div class="stack">
+          <button type="button" class="primary" id="generate" data-action="generate">Собрать меню</button>
+          <div class="bar" id="bar" hidden></div>
+          <p class="status" id="status" role="status"></p>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-menu" hidden>
+      <div id="menu-root"></div>
+    </section>
+
+    <section id="view-shop" hidden>
+      <div id="shop-root"></div>
+    </section>
+
+    <section id="view-deals" hidden>
+      <section class="card">
+        <h2>Акции</h2>
+        <p class="sub">Поиск по каталогу Солнечного. Скидка поднимается наверх.</p>
+        <div class="search">
+          <input id="deal-q" placeholder="Молоко, рис, сыр, курица…" aria-label="Поиск акции">
+        </div>
+      </section>
+      <div id="deals-root"></div>
+    </section>
+
+    <section id="view-family" hidden>
+      <div id="family-root"></div>
+    </section>
+
+  </main>
+
+  <nav class="nav">
+    <span class="island"><button type="button" data-action="nav" data-view="plan" aria-label="План">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3.5v3M16 3.5v3M4 9.5h16"/></svg>
+    </button></span>
+    <span class="island"><button type="button" data-action="nav" data-view="menu" aria-label="Меню">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10M7 12h10M7 17h7"/></svg>
+    </button></span>
+    <span class="island"><button type="button" data-action="nav" data-view="shop" aria-label="Корзина">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11l-1 11h-9l-1-11z"/><path d="M9 8V6.8A3 3 0 0 1 12 4a3 3 0 0 1 3 2.8V8"/></svg>
+    </button></span>
+    <span class="island"><button type="button" data-action="nav" data-view="deals" aria-label="Акции">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M15 9.2 9.2 15"/><path d="M9.4 9.6h.01M14.6 14.6h.01"/></svg>
+    </button></span>
+    <span class="island"><button type="button" data-action="nav" data-view="family" aria-label="Семья">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="2.2"/><circle cx="16" cy="9" r="1.7"/><path d="M4.8 18.5c.6-2.4 2.4-3.6 4.2-3.6s3.6 1.2 4.2 3.6"/><path d="M14 14.9c1.3-.5 2.6-.2 3.6.8.7.8 1.1 1.8 1.3 2.8"/></svg>
+    </button></span>
+  </nav>
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module" src="js/app.js?v=7"></script>
+</body>
+</html>

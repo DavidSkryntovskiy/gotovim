@@ -866,11 +866,34 @@ function inTelegram() {
   return Boolean(tg && (tg.initData || tg.initDataUnsafe?.user || (tg.platform && tg.platform !== "unknown")));
 }
 
+function holdSheet() {
+  if (holdSheet.bound) return;
+  holdSheet.bound = true;
+  let startY = 0;
+  document.addEventListener("touchstart", (event) => {
+    startY = event.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchmove", (event) => {
+    const scroller = document.querySelector(".app");
+    if (!scroller || !event.cancelable) return;
+    const dy = event.touches[0].clientY - startY;
+    const atTop = scroller.scrollTop <= 0;
+    const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+    if ((atTop && dy > 0) || (atBottom && dy < 0)) event.preventDefault();
+  }, { passive: false });
+}
+
 function applyTelegram() {
   const tg = window.Telegram?.WebApp;
   if (!inTelegram()) return;
   tg.ready();
   tg.expand();
+  tg.disableVerticalSwipes?.();
+  holdSheet();
+  tg.onEvent?.("viewportChanged", () => {
+    tg.expand();
+    tg.disableVerticalSwipes?.();
+  });
   if (!localStorage.getItem(THEME_KEY)) applyTheme(tg.colorScheme === "dark" ? "dark" : "light", false);
   tg.onEvent?.("themeChanged", () => {
     if (!localStorage.getItem(THEME_KEY)) applyTheme(tg.colorScheme === "dark" ? "dark" : "light", false);

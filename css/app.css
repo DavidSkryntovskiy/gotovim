@@ -31,7 +31,7 @@ body.dark {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
   min-height: 100dvh;
   background:
@@ -47,8 +47,12 @@ img { max-width: 100%; }
   position: relative;
   z-index: 1;
   width: min(460px, 100%);
+  height: 100dvh;
   margin: 0 auto;
   padding: 22px 16px calc(var(--nav) + 22px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; align-items: center; margin-bottom: 16px; }

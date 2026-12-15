@@ -1,6 +1,6 @@
 const SHOP = 9;
 const BASE = `https://catalog.cc.kz/api/v1/shop/${SHOP}`;
-const CACHE_KEY = "dastarkhan-catalog-v3";
+const CACHE_KEY = "dastarkhan-catalog-v5";
 const TTL = 6 * 60 * 60 * 1000;
 
 const SECTIONS = [345, 340, 139, 132, 79, 71, 69, 84, 129, 131, 338, 145, 108, 90, 87, 106];
@@ -12,7 +12,12 @@ const EXTRAS = [
   { q: "соль экстра", ok: (n) => n.includes("соль") && !["ванн", "чеснок", "нитрит"].some((w) => n.includes(w)) },
   { q: "майонез", ok: (n) => n.includes("майонез") },
   { q: "горошек зеленый", ok: (n) => n.includes("горошек") },
-  { q: "кукуруза консерв", ok: (n) => n.includes("кукуруза") && !n.includes("палочки") && !n.includes("хлопья") },
+  { q: "кукуруза консерв", ok: (n) => n.includes("кукуруза") && !["палочки", "хлопья", "каша", "фруто", "пюре", "молоч", "детск", "батон", "морож"].some((word) => n.includes(word)) },
+  { q: "сосиски", ok: (n) => n.includes("сосиск") && !n.includes("корм") && !n.includes("кошек") },
+  { q: "ветчина", ok: (n) => n.includes("ветчин") && !n.includes("корм") },
+  { q: "шампиньоны", ok: (n) => n.includes("шампиньон") && !n.includes("корм") && !n.includes("корей") },
+  { q: "фасоль", ok: (n) => n.includes("фасол") && !n.includes("стручк") && !n.includes("суп") && !n.includes("буррито") },
+  { q: "курица в собственном соку", ok: (n) => n.includes("курица") && n.includes("сок") && !n.includes("корм") },
 ];
 
 const GLOBAL_NONE = ["корм для", "для собак", "для кошек", "для котят"];

@@ -1,5 +1,5 @@
-import { MATCH, RECIPES } from "./recipes.js";
-import { buyOne, formatNeed, hasMatch, priceMenu, scaleAmount } from "./catalog.js";
+import { MATCH, RECIPES } from "./recipes.js?v=13";
+import { buyOne, formatNeed, hasMatch, priceMenu, scaleAmount } from "./catalog.js?v=13";
 
 const GROUPS = [
   ["meat", "Мясо"],
@@ -29,23 +29,36 @@ export async function buildPlan({ days, budget, people, preferSale, havePantry, 
   const ready = RECIPES.filter(
     (recipe) => recipe.tag !== "fish" && recipe.ingredients.every((ing) => MATCH[ing.use] && hasMatch(MATCH[ing.use], catalog)),
   );
-  const recent = Array.isArray(avoidIds) ? avoidIds : [];
-  const ban = new Set(recent);
-  const pool = ready.filter((recipe) => !ban.has(recipe.id));
-  const freeMains = pool.filter((recipe) => recipe.role !== "side" && recipe.role !== "light");
-  if (freeMains.length < days.length) {
-    return { error: "За 3 недели эти рецепты уже были. Сними день: раньше трёх недель они не повторяются." };
+  const seenAt = new Map();
+  for (const item of Array.isArray(avoidIds) ? avoidIds : []) {
+    if (typeof item === "string") seenAt.set(item, 0);
+    else if (item && typeof item.id === "string") seenAt.set(item.id, Number(item.at) || 0);
   }
+  const pool = ready;
   void avoidWeight;
-  if (!pool.length) {
+  if (!pool.some((recipe) => recipe.role !== "side" && recipe.role !== "light")) {
     return { error: "В Солнечном сейчас не нашлось продуктов для меню. Обнови цены." };
   }
 
   const used = new Set();
   let lightUsed = false;
+  const counts = {};
+  let prevFamily = "";
+  let saladDays = 0;
+  const saladTarget = Math.min(2, days.length);
+  const rareRoll = { mince: rng() < 0.12, wing: rng() < 0.1 };
   const dayPlans = [];
   for (const day of days) {
-    const filled = await fillDay(day, pool, used, avoid, weight, budget, people, catalog, opt, rng, lightUsed, days.length - dayPlans.length);
+    const daysLeft = days.length - dayPlans.length;
+    const stillNeed = saladTarget - saladDays;
+    const filled = await fillDay(day, pool, used, avoid, weight, budget, people, catalog, opt, rng, lightUsed, daysLeft, {
+      prev: prevFamily,
+      counts,
+      needSalad: stillNeed > 0,
+      mustSalad: stillNeed > 0 && stillNeed >= daysLeft,
+      rareRoll,
+      seenAt,
+    });
     if (!filled) {
       const hint = dayPlans.length
         ? "На оставшиеся дни пачки уже не влезают в бюджет. Подними сумму или сними день."
@@ -53,7 +66,13 @@ export async function buildPlan({ days, budget, people, preferSale, havePantry, 
       return { error: hint };
     }
     for (const recipe of filled.recipes) used.add(recipe.id);
+    const family = filled.recipes.map(familyOf).find((item) => item !== "side" && item !== "light") || "";
+    if (family) {
+      counts[family] = (counts[family] || 0) + 1;
+      prevFamily = family;
+    }
     if (filled.usedLight) lightUsed = true;
+    if (filled.recipes.some((recipe) => recipe.role === "side")) saladDays += 1;
     dayPlans.push(filled);
   }
 
@@ -130,49 +149,37 @@ export function restorePlan({ days, budget, people, preferSale, havePantry, cata
   };
 }
 
-async function fillDay(day, pool, used, avoid, weight, budget, people, catalog, opt, rng, lightUsed, daysLeft) {
+async function fillDay(day, pool, used, avoid, weight, budget, people, catalog, opt, rng, lightUsed, daysLeft, variety) {
   const mains = pool.filter((recipe) => recipe.role !== "light" && recipe.role !== "side" && !used.has(recipe.id));
   const sides = pool.filter((recipe) => recipe.role === "side" && !used.has(recipe.id));
-  const lights = lightUsed ? [] : pool.filter((recipe) => recipe.role === "light" && !used.has(recipe.id));
+  const lights = lightUsed ? [] : pool.filter((recipe) => recipe.role === "light" && !used.has(recipe.id) && !variety?.seenAt?.has(recipe.id));
   if (!mains.length) return null;
-  const mainOptions = shuffle(mains, rng);
-  let best = null;
+  const prev = variety?.prev || "";
+  const counts = variety?.counts || {};
+  const rareRoll = variety?.rareRoll || { mince: false, wing: false };
+  let found = [];
+  if (variety?.needSalad) found = await gatherDays(true, false);
+  if (!found.length) found = await gatherDays(false, false);
+  if (!found.length && variety?.needSalad) found = await gatherDays(true, true);
+  if (!found.length) found = await gatherDays(false, true);
 
-  for (const main of mainOptions) {
-    const solo = quoteDay(day, [main], 1, people, catalog, opt);
-    if (!solo || solo.total > budget) continue;
-    const sets = [[main]];
-    for (const side of sides) sets.push([main, side]);
-    for (const light of lights) sets.push([main, light]);
-    for (let i = 0; i < sides.length; i += 1) {
-      for (let j = i + 1; j < sides.length; j += 1) sets.push([main, sides[i], sides[j]]);
-      for (const light of lights) sets.push([main, sides[i], light]);
+  async function gatherDays(requireSide, forceRare) {
+    let fits = [];
+    for (let relax = 0; relax < 4 && !fits.length; relax += 1) {
+      fits = await searchFamilies(mains, sides, lights, relax, prev, counts, day, people, catalog, opt, budget, rng, requireSide, rareRoll, forceRare, variety?.seenAt);
     }
-
-    for (const set of sets) {
-      if (set.filter((recipe) => recipe.tag === "wing").length > 1) continue;
-      let lo = 0;
-      let hi = SCALES.length - 1;
-      let fit = null;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const trial = quoteDay(day, set, SCALES[mid], people, catalog, opt);
-        if (trial && trial.total <= budget) {
-          fit = { recipes: set, trial };
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      if (fit && (!best || fit.trial.total > best.trial.total)) best = fit;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    return fits;
   }
 
   void weight;
   void avoid;
   void daysLeft;
-  if (!best) return null;
+  if (!found.length) return null;
+  const rich = found.filter((item) => item.trial.total >= budget * 0.4);
+  const poolPick = rich.length ? rich : found;
+  const unused = poolPick.filter((item) => !(counts[item.family]));
+  const choicePool = unused.length ? unused : poolPick;
+  const best = choicePool[Math.floor(rng() * choicePool.length)];
   const dishes = best.recipes.map((recipe) => dishView(recipe, best.trial.scale, best.trial.lines, people));
   const lines = [...best.trial.lines].sort((a, b) => groupOrder(a.group) - groupOrder(b.group) || a.name.localeCompare(b.name, "ru"));
   return {
@@ -187,6 +194,110 @@ async function fillDay(day, pool, used, avoid, weight, budget, people, catalog, 
     recipes: best.recipes,
     usedLight: best.recipes.some((recipe) => recipe.role === "light"),
   };
+}
+
+async function searchFamilies(mains, sides, lights, relax, prev, counts, day, people, catalog, opt, budget, rng, requireSide, rareRoll, forceRare, seenAt) {
+  const groups = new Map();
+  for (const recipe of mains) {
+    const family = familyOf(recipe);
+    if (!familyAllowed(family, relax, prev, counts, rareRoll, forceRare)) continue;
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family).push(recipe);
+  }
+  const result = [];
+  for (const [family, list] of groups) {
+    const fits = [];
+    const sample = requireSide && relax >= 2 ? 10 : 4;
+    for (const main of freshFirst(list, seenAt, rng, sample)) {
+      const solo = quoteDay(day, [main], 1, people, catalog, opt);
+      if (!solo || solo.total > budget) continue;
+      for (const set of compositions(main, sides, lights, rng, requireSide, seenAt)) {
+        const fit = fitScale(day, set, people, catalog, opt, budget);
+        if (fit) fits.push({ ...fit, family });
+      }
+    }
+    if (fits.length) {
+      const top = Math.max(...fits.map((item) => item.trial.total));
+      const band = fits.filter((item) => item.trial.total >= top * 0.55);
+      const options = band.length ? band : fits;
+      result.push(options[Math.floor(rng() * options.length)]);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return result;
+}
+
+function needsSide(recipe) {
+  if (familyOf(recipe) !== "mince") return false;
+  const garnish = ["potato", "cabbage", "pasta", "rice", "beet", "noodle"];
+  return !recipe.ingredients.some((item) => garnish.includes(item.use));
+}
+
+function freshFirst(list, seenAt, rng, count) {
+  const fresh = list.filter((recipe) => !seenAt?.has(recipe.id));
+  if (fresh.length) return shuffle(fresh, rng).slice(0, count);
+  return [...list].sort((a, b) => (seenAt?.get(a.id) || 0) - (seenAt?.get(b.id) || 0)).slice(0, count);
+}
+
+function compositions(main, sides, lights, rng, requireSide, seenAt) {
+  const extra = freshFirst(sides, seenAt, rng, sides.length);
+  if (requireSide || needsSide(main)) return extra.map((side) => [main, side]);
+  const sets = [[main]];
+  if (lights.length && rng() > 0.55) sets.push([main, lights[0]]);
+  return sets.filter((set) => set.filter((recipe) => recipe.tag === "wing").length < 2);
+}
+
+function fitScale(day, set, people, catalog, opt, budget) {
+  let lo = 0;
+  let hi = SCALES.length - 1;
+  let fit = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const trial = quoteDay(day, set, SCALES[mid], people, catalog, opt);
+    if (trial && trial.total <= budget) {
+      fit = { recipes: set, trial };
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return fit;
+}
+
+function familyAllowed(family, relax, prev, counts, rareRoll, forceRare) {
+  const rare = family === "mince" || family === "wing";
+  if (rare && !forceRare && !rareRoll?.[family]) return false;
+  const cap = rare ? 1 : 2;
+  const used = counts[family] || 0;
+  if (relax < 2 && used >= cap) return false;
+  if (relax < 1 && prev && family === prev) return false;
+  if (relax < 3 && prev && family === prev && used >= 2) return false;
+  return true;
+}
+
+function familyOf(recipe) {
+  if (recipe.family) return recipe.family;
+  if (recipe.role === "side") return "side";
+  if (recipe.role === "light") return "light";
+  const uses = recipe.ingredients.map((item) => item.use);
+  const order = [
+    ["mince", "mince"],
+    ["wings", "wing"],
+    ["sausage", "sausage"],
+    ["ham", "ham"],
+    ["chickcan", "chickcan"],
+    ["pelmeni", "pelmeni"],
+    ["mushroom", "mushroom"],
+    ["beans", "bean"],
+    ["lentil", "lentil"],
+    ["tvorog", "tvorog"],
+    ["cheese", "cheese"],
+    ["egg", "egg"],
+  ];
+  for (const [use, family] of order) {
+    if (uses.includes(use)) return family;
+  }
+  return "veg";
 }
 
 function quoteDay(day, recipes, scale, people, catalog, opt) {

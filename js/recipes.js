@@ -1,3 +1,5 @@
+import { EXTRA_RECIPES } from "./bank.js?v=9";
+
 export const MATCH = {
   chicken: {
     name: "Курица",
@@ -61,6 +63,59 @@ export const MATCH = {
     match: {
       all: ["пельмен"],
       none: ["приправ", "тесто для"],
+      allowExtra: true,
+    },
+  },
+  sausage: {
+    name: "Сосиски",
+    group: "meat",
+    packMin: 300,
+    packMax: 700,
+    match: {
+      all: ["сосиск"],
+      none: ["корм", "кошек", "собак", "приправ"],
+      allowExtra: true,
+    },
+  },
+  ham: {
+    name: "Ветчина",
+    group: "meat",
+    packMin: 250,
+    packMax: 600,
+    match: {
+      all: ["ветчин"],
+      none: ["корм", "приправ", "чипс"],
+      allowExtra: true,
+    },
+  },
+  chickcan: {
+    name: "Курица в собственном соку",
+    group: "meat",
+    packMin: 250,
+    packMax: 450,
+    match: {
+      all: ["курица", "сок"],
+      none: ["корм", "лапша", "пюре", "жас-канат", "жас канат"],
+      allowExtra: true,
+    },
+  },
+  mushroom: {
+    name: "Шампиньоны",
+    group: "grocery",
+    packMax: 500,
+    match: {
+      all: ["шампиньон"],
+      none: ["корм", "корей"],
+      allowExtra: true,
+    },
+  },
+  beans: {
+    name: "Фасоль",
+    group: "grocery",
+    packMax: 500,
+    match: {
+      all: ["фасол"],
+      none: ["стручк", "суп", "буррито", "корм"],
       allowExtra: true,
     },
   },
@@ -189,8 +244,9 @@ export const MATCH = {
   corn: {
     name: "Кукуруза",
     group: "grocery",
-    packMax: 400,
-    match: { all: ["кукуруза"], none: ["палочки", "хлопья", "почат", "крупа"], allowExtra: true },
+    packMin: 200,
+    packMax: 500,
+    match: { all: ["кукуруза"], none: ["палочки", "хлопья", "почат", "крупа", "каша", "фруто", "пюре", "молоч", "детск", "батон", "морож"], allowExtra: true },
   },
   salt: {
     name: "Соль",
@@ -204,7 +260,7 @@ const R = (recipe) => ({ servings: 2, role: "main", ...recipe });
 
 const RF = (rid) => `https://www.russianfood.com/recipes/recipe.php?rid=${rid}`;
 
-export const RECIPES = [
+const HAND = [
   R({
     id: "lasagna",
     title: "Лазанья болоньезе",
@@ -930,5 +986,7 @@ export const RECIPES = [
     ],
   }),
 ];
+
+export const RECIPES = [...HAND, ...EXTRA_RECIPES.map((recipe) => R(recipe))];
 
 for (const recipe of RECIPES) recipe.image = `img/dishes/${recipe.id}.jpg`;

@@ -1,5 +1,5 @@
-import { clearCatalogCache, formatMoney, loadCatalog, loadSales, searchStore } from "./catalog.js";
-import { buildPlan, decodeShare, encodeShare, restorePlan } from "./plan.js";
+import { clearCatalogCache, formatMoney, loadCatalog, loadSales, searchStore } from "./catalog.js?v=13";
+import { buildPlan, decodeShare, encodeShare, restorePlan } from "./plan.js?v=13";
 
 const DAYS = [
   { id: 1, short: "Пн", full: "Понедельник" },
@@ -238,31 +238,17 @@ async function onGenerate(another) {
     }
     const days = DAYS.filter((day) => state.days.includes(day.id));
     const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
-    const avoid = readSeen();
-    let result = await buildPlan({
+    const result = await buildPlan({
       days,
       budget: state.budget,
       people: state.people,
       preferSale: state.preferSale,
       havePantry: state.havePantry,
-      avoidIds: avoid,
+      avoidIds: readSeen(),
       avoidWeight: 0,
       seed,
       catalog: state.catalog,
     });
-    if (!result.error && avoid.length && dishIds(result).some((id) => avoid.includes(id))) {
-      result = await buildPlan({
-        days,
-        budget: state.budget,
-        people: state.people,
-        preferSale: state.preferSale,
-        havePantry: state.havePantry,
-        avoidIds: avoid,
-        avoidWeight: 0,
-        seed: seed + 97,
-        catalog: state.catalog,
-      });
-    }
     if (result.error) {
       state.error = result.error;
     } else {
@@ -298,9 +284,7 @@ function readSeen() {
       localStorage.setItem(SEEN_KEY, JSON.stringify(migrated));
       return migrated.map((item) => item.id);
     }
-    return raw
-      .filter((item) => item && typeof item.id === "string" && now - Number(item.at) < SEEN_MS)
-      .map((item) => item.id);
+    return raw.filter((item) => item && typeof item.id === "string" && now - Number(item.at) < SEEN_MS);
   } catch {
     return [];
   }
@@ -869,31 +853,89 @@ function inTelegram() {
 function holdSheet() {
   if (holdSheet.bound) return;
   holdSheet.bound = true;
+  let startX = 0;
   let startY = 0;
+  const scroller = document.querySelector(".app");
   document.addEventListener("touchstart", (event) => {
+    if (!event.touches[0]) return;
+    startX = event.touches[0].clientX;
     startY = event.touches[0].clientY;
-  }, { passive: true });
+    pinScroller(scroller);
+    stopSheetSwipe();
+  }, { capture: true, passive: true });
   document.addEventListener("touchmove", (event) => {
-    const scroller = document.querySelector(".app");
-    if (!scroller || !event.cancelable) return;
+    if (event.touches.length !== 1 || !event.cancelable) return;
+    const dx = event.touches[0].clientX - startX;
     const dy = event.touches[0].clientY - startY;
-    const atTop = scroller.scrollTop <= 0;
-    const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+    if (Math.abs(dx) > Math.abs(dy) + 4) return;
+    const box = verticalScroller(event.target) || scroller;
+    if (!box) {
+      event.preventDefault();
+      return;
+    }
+    const room = box.scrollHeight - box.clientHeight;
+    if (room <= 2) {
+      event.preventDefault();
+      return;
+    }
+    const atTop = box.scrollTop <= 1;
+    const atBottom = box.scrollTop >= room - 2;
     if ((atTop && dy > 0) || (atBottom && dy < 0)) event.preventDefault();
-  }, { passive: false });
+  }, { capture: true, passive: false });
+  scroller?.addEventListener("scroll", () => pinScroller(scroller), { passive: true });
+  pinScroller(scroller);
+}
+
+function pinScroller(scroller) {
+  if (!scroller) return;
+  const room = scroller.scrollHeight - scroller.clientHeight;
+  if (room <= 2) return;
+  if (scroller.scrollTop <= 0) scroller.scrollTop = 1;
+  if (scroller.scrollTop >= room) scroller.scrollTop = room - 1;
+}
+
+function verticalScroller(node) {
+  let el = node instanceof Element ? node : node?.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const overflow = getComputedStyle(el).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && el.scrollHeight > el.clientHeight + 2) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+function stopSheetSwipe() {
+  const tg = window.Telegram?.WebApp;
+  if (!tg) return;
+  try { tg.expand(); } catch { /* desktop */ }
+  try { tg.disableVerticalSwipes(); } catch { /* older clients */ }
+  try {
+    if ("isVerticalSwipesEnabled" in tg) tg.isVerticalSwipesEnabled = false;
+  } catch { /* ignore */ }
+  const payload = JSON.stringify({ allow_vertical_swipe: false });
+  try { window.TelegramWebviewProxy?.postEvent?.("web_app_setup_swipe_behavior", payload); } catch { /* ignore */ }
+}
+
+function fitFrame() {
+  const tg = window.Telegram?.WebApp;
+  const height = inTelegram() ? (tg?.viewportStableHeight || tg?.viewportHeight || 0) : 0;
+  if (height > 200) document.documentElement.style.setProperty("--tg-vh", `${Math.round(height)}px`);
 }
 
 function applyTelegram() {
-  const tg = window.Telegram?.WebApp;
-  if (!inTelegram()) return;
-  tg.ready();
-  tg.expand();
-  tg.disableVerticalSwipes?.();
+  fitFrame();
   holdSheet();
+  const tg = window.Telegram?.WebApp;
+  if (!tg) return;
+  tg.ready?.();
+  stopSheetSwipe();
   tg.onEvent?.("viewportChanged", () => {
-    tg.expand();
-    tg.disableVerticalSwipes?.();
+    stopSheetSwipe();
+    fitFrame();
   });
+  window.addEventListener("resize", fitFrame);
+  window.visualViewport?.addEventListener("resize", fitFrame);
+  if (!inTelegram()) return;
   if (!localStorage.getItem(THEME_KEY)) applyTheme(tg.colorScheme === "dark" ? "dark" : "light", false);
   tg.onEvent?.("themeChanged", () => {
     if (!localStorage.getItem(THEME_KEY)) applyTheme(tg.colorScheme === "dark" ? "dark" : "light", false);
